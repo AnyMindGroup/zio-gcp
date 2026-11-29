@@ -38164,7 +38164,7 @@
       }
     }
   },
-  "revision": "20261114",
+  "revision": "20261124",
   "rootUrl": "https://aiplatform.googleapis.com/",
   "schemas": {
     "CloudAiLargeModelsVisionExperimentsResponse": {
