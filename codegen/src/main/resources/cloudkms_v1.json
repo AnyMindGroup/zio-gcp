@@ -3089,7 +3089,7 @@
       }
     }
   },
-  "revision": "20261106",
+  "revision": "20261203",
   "rootUrl": "https://cloudkms.googleapis.com/",
   "schemas": {
     "AddQuorumMember": {
