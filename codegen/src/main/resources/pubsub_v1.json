@@ -1803,7 +1803,7 @@
       }
     }
   },
-  "revision": "20261110",
+  "revision": "20261125",
   "rootUrl": "https://pubsub.googleapis.com/",
   "schemas": {
     "AIInference": {

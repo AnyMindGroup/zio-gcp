@@ -56,9 +56,9 @@ val scala3Next = "3.9.0"
 
 val _zioVersion = "2.1.27"
 
-val sttpClient4Version = "4.1.3"
+val sttpClient4Version = "4.1.5"
 
-val jsoniterVersion = "2.43.0"
+val jsoniterVersion = "2.45.0"
 
 val codegenVersion = "0.0.15"
 
