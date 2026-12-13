@@ -892,7 +892,7 @@
       }
     }
   },
-  "revision": "20261202",
+  "revision": "20261207",
   "rootUrl": "https://sheets.googleapis.com/",
   "schemas": {
     "AddBandingRequest": {
