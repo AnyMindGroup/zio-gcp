@@ -54,7 +54,7 @@ val _scala3 = "3.9.0"
 
 val scala3Next = "3.9.0"
 
-val _zioVersion = "2.1.27"
+val _zioVersion = "2.1.28"
 
 val sttpClient4Version = "4.1.6"
 
@@ -507,7 +507,7 @@ lazy val zioPubsubSerdeZioSchema = crossProject(JVMPlatform, NativePlatform)
     )
   )
 
-val googleCloudPubsubVersion = "1.161.0"
+val googleCloudPubsubVersion = "1.164.0"
 lazy val zioPubsubGoogle     = (project in file("zio-pubsub-google"))
   .settings(
     moduleName          := "zio-pubsub-google",
