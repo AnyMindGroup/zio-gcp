@@ -60,7 +60,7 @@ val sttpClient4Version = "4.1.6"
 
 val jsoniterVersion = "2.45.0"
 
-val codegenVersion = "0.0.15"
+val codegenVersion = "0.0.16"
 
 val scalaNativeCryptoVersion = "0.4.0"
 
