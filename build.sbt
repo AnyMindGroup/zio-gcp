@@ -56,7 +56,7 @@ val scala3Next = "3.9.0"
 
 val _zioVersion = "2.1.28"
 
-val sttpClient4Version = "4.1.5"
+val sttpClient4Version = "4.1.6"
 
 val jsoniterVersion = "2.45.0"
 
@@ -71,7 +71,13 @@ inThisBuild(
     organization := "com.anymindgroup",
     licenses     := Seq(License.Apache2),
     homepage     := Some(uri("https://anymindgroup.com")),
-    developers   := List(
+    scmInfo      := Some(
+      ScmInfo(
+        url("https://github.com/AnyMindGroup/zio-gcp"),
+        "scm:git:git@github.com:AnyMindGroup/zio-gcp.git",
+      )
+    ),
+    developers := List(
       Developer(id = "rolang", name = "Roman Langolf", email = "rolang@pm.me", url = uri("https://github.com/rolang")),
       Developer(
         id = "dutch3883",
