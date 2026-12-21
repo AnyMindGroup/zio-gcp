@@ -71,7 +71,13 @@ inThisBuild(
     organization := "com.anymindgroup",
     licenses     := Seq(License.Apache2),
     homepage     := Some(uri("https://anymindgroup.com")),
-    developers   := List(
+    scmInfo      := Some(
+      ScmInfo(
+        url("https://github.com/AnyMindGroup/zio-gcp"),
+        "scm:git:git@github.com:AnyMindGroup/zio-gcp.git",
+      )
+    ),
+    developers := List(
       Developer(id = "rolang", name = "Roman Langolf", email = "rolang@pm.me", url = uri("https://github.com/rolang")),
       Developer(
         id = "dutch3883",
