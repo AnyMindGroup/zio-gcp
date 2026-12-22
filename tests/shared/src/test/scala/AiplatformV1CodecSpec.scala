@@ -3,7 +3,7 @@ package com.anymindgroup.gcp.aiplatform.v1
 import zio.*
 import zio.test.*
 
-import com.anymindgroup.gcp.aiplatform.v1.schemas.GoogleCloudAiplatformV1FunctionCall
+import com.anymindgroup.gcp.aiplatform.v1.schemas.{GoogleCloudAiplatformV1FunctionCall, GoogleCloudAiplatformV1Tool}
 import com.anymindgroup.jsoniter.Json
 import com.github.plokhotnyuk.jsoniter_scala.core.{readFromString, *}
 import com.github.plokhotnyuk.jsoniter_scala.macros.*
@@ -40,5 +40,14 @@ object AiplatformV1CodecSpec extends ZIOSpecDefault:
         // decoding after encoding yields same result
         _ <- assertTrue(Json.writeToJson(args).readAsUnsafe[Args] == expectedArgs)
       yield assertCompletes
-    }
+    },
+    test("encode/decode a tool without options, e.g. GoogleCloudAiplatformV1Tool.urlContext") {
+      val tool = GoogleCloudAiplatformV1Tool(urlContext = Some(readFromString[Json]("{}")))
+
+      assertTrue(
+        writeToString(tool) == """{"urlContext":{}}""",
+        writeToString(GoogleCloudAiplatformV1Tool()) == "{}",
+        readFromString[GoogleCloudAiplatformV1Tool]("""{"urlContext":{}}""").urlContext.nonEmpty,
+      )
+    },
   )
