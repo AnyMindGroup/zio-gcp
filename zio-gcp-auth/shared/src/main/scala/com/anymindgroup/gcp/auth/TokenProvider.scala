@@ -136,6 +136,7 @@ object TokenProvider {
     lookupComputeMetadataFirst: Boolean = false,
     refreshRetrySchedule: Schedule[Any, Any, Any] = TokenProvider.defaults.refreshRetrySchedule,
     refreshAtExpirationPercent: Double = TokenProvider.defaults.refreshAtExpirationPercent,
+    scopes: List[String] = List.empty,
   ): ZIO[Scope, TokenProviderException, TokenProvider[AccessToken]] =
     Credentials
       .auto(backend, lookupComputeMetadataFirst)
@@ -143,7 +144,7 @@ object TokenProvider {
       .flatMap {
         case None              => ZIO.fail(TokenProviderException.CredentialsNotFound)
         case Some(credentials) =>
-          accessTokenProvider(credentials, backend, refreshRetrySchedule, refreshAtExpirationPercent)
+          accessTokenProvider(credentials, backend, refreshRetrySchedule, refreshAtExpirationPercent, scopes)
       }
 
   def defaultIdTokenProvider(
@@ -204,19 +205,35 @@ object TokenProvider {
         )
     }
 
+  /**
+   * @param scopes
+   *   limits the access token to these OAuth scopes, the credentials' default
+   *   scopes if empty. They replace the scopes of impersonated service account
+   *   credentials. User account credentials fail if any are given. See
+   *   [[ComputeMetadata.serviceAccountAccessTokenReq]] for compute credentials.
+   */
   def accessTokenProvider(
     credentials: Credentials,
     backend: GenericBackend[Task, Any],
     refreshRetrySchedule: Schedule[Any, Any, Any] = TokenProvider.defaults.refreshRetrySchedule,
     refreshAtExpirationPercent: Double = TokenProvider.defaults.refreshAtExpirationPercent,
+    scopes: List[String] = List.empty,
   ): ZIO[Scope, TokenProviderException, TokenProvider[AccessToken]] =
     credentials match {
       case ComputeServiceAccount(_) =>
         autoRefreshTokenProviderByRequest(
           backend,
-          ComputeMetadata.serviceAccountEmailAccessTokenReq,
+          ComputeMetadata.serviceAccountAccessTokenReq(scopes),
           refreshRetrySchedule,
           refreshAtExpirationPercent,
+        )
+      case _: UserAccount if scopes.nonEmpty =>
+        ZIO.fail(
+          TokenProviderException.CredentialsFailure(
+            CredentialsException.InvalidCredentialsFile(
+              "Requesting scopes by user account credentials is not supported."
+            )
+          )
         )
       case user: UserAccount =>
         autoRefreshTokenProviderByRequest(
@@ -251,7 +268,7 @@ object TokenProvider {
                                        generateAccessTokenReq(
                                          impersonated.serviceAccountImpersonationUrl,
                                          sourceReceipt.token.token,
-                                         impersonated.scopes,
+                                         if scopes.isEmpty then impersonated.scopes else scopes,
                                          impersonated.delegates,
                                        )
                                      )
@@ -275,6 +292,7 @@ object TokenProvider {
     lookupComputeMetadataFirst: Boolean = false,
     refreshRetrySchedule: Schedule[Any, Any, Any] = TokenProvider.defaults.refreshRetrySchedule,
     refreshAtExpirationPercent: Double = TokenProvider.defaults.refreshAtExpirationPercent,
+    scopes: List[String] = List.empty,
   ): ZLayer[GenericBackend[Task, Any], TokenProviderException, TokenProvider[AccessToken]] =
     ZLayer.scoped(
       ZIO.serviceWithZIO[GenericBackend[Task, Any]](backend =>
@@ -283,6 +301,7 @@ object TokenProvider {
           lookupComputeMetadataFirst = lookupComputeMetadataFirst,
           refreshRetrySchedule = refreshRetrySchedule,
           refreshAtExpirationPercent = refreshAtExpirationPercent,
+          scopes = scopes,
         )
       )
     )
