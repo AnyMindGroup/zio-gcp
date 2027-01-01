@@ -22,6 +22,18 @@ object ComputeMetadataSpec extends ZIOSpecDefault {
         _            <- assertTrue(instanceZone == "projects/123456/zones/asia-northeast1-b")
       yield assertCompletes
     }.provide(metadataStubLayer),
+    test("request an access token with the default or the given scopes") {
+      val tokenUri = ComputeMetadata.serviceAccountUri.addPath("token")
+      val login    = "https://www.googleapis.com/auth/sqlservice.login"
+      val storage  = "https://www.googleapis.com/auth/devstorage.read_only"
+      assertTrue(
+        ComputeMetadata.serviceAccountEmailAccessTokenReq.uri == tokenUri,
+        ComputeMetadata.serviceAccountAccessTokenReq(Nil).uri == tokenUri,
+        ComputeMetadata.serviceAccountAccessTokenReq(List(login)).uri.params.toSeq == Seq("scopes" -> login),
+        ComputeMetadata.serviceAccountAccessTokenReq(List(login, storage)).uri.params.toSeq ==
+          Seq("scopes" -> s"$login,$storage"),
+      )
+    },
     suite("baseUriForHost")(
       test("defaults to the metadata server when GCE_METADATA_HOST is unset or blank") {
         val default = uri"http://metadata.google.internal/computeMetadata/v1"

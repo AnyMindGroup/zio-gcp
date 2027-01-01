@@ -6,10 +6,12 @@ import zio.test.*
 import zio.test.Assertion.*
 import zio.{Config, Ref, Schedule, Scope, Task, ULayer, ZIO, ZLayer, ZLogger}
 
+import sttp.capabilities.Effect
 import sttp.client4.*
 import sttp.client4.impl.zio.RIOMonadAsyncError
 import sttp.client4.testing.*
 import sttp.model.*
+import sttp.monad.MonadError
 
 object TokenProviderSpec extends ZIOSpecDefault {
 
@@ -26,6 +28,8 @@ object TokenProviderSpec extends ZIOSpecDefault {
       serviceAccountImpersonationUrl = impersonationUrl,
       sourceCredentials = okUserAccount,
     )
+
+  val loginScope: String = "https://www.googleapis.com/auth/sqlservice.login"
 
   override def spec: Spec[TestEnvironment & Scope, Any] = suite("TokenProviderSpec")(
     test("no token provider") {
@@ -107,6 +111,29 @@ object TokenProviderSpec extends ZIOSpecDefault {
         _       <- assertTrue(token.token.token == "impersonated")
       yield assertCompletes
     }.provideSome[Scope](googleStubBackendLayer()),
+    test("request access token with scopes from compute metadata server") {
+      for requests <- requestsFor(Credentials.ComputeServiceAccount(""), scopes = List(loginScope))
+      yield assertTrue(requests.map(_.uri.params.toSeq) == List(Seq("scopes" -> loginScope)))
+    },
+    test("given scopes replace the ones of impersonated service account credentials") {
+      def requestBodies(scopes: List[String]) =
+        requestsFor(impersonatedCreds, scopes).map(_.filter(_.uri.toString == impersonationUrl).map(_.body).collect {
+          case StringBody(body, _, _) => body
+        })
+      for
+        default <- requestBodies(Nil)
+        scoped  <- requestBodies(List(loginScope))
+      yield assertTrue(
+        default == List("""{"scope": ["https://www.googleapis.com/auth/cloud-platform"], "delegates": []}"""),
+        scoped == List(s"""{"scope": ["$loginScope"], "delegates": []}"""),
+      )
+    },
+    test("fail on requesting scopes for a user account as it's not supported") {
+      for
+        backend <- ZIO.service[Backend[Task]]
+        result  <- TokenProvider.accessTokenProvider(okUserAccount, backend, scopes = List(loginScope)).exit
+      yield assert(result)(failsWithA[TokenProviderException.CredentialsFailure])
+    }.provideSome[Scope](googleStubBackendLayer()),
     test("token is refreshed automatically at given expiry stage") {
       checkN(10)(Gen.double(0.1, 0.9)) { expiryPercent =>
         for
@@ -145,6 +172,23 @@ object TokenProviderSpec extends ZIOSpecDefault {
     },
   ).provideSomeLayerShared[Scope](zio.Runtime.removeDefaultLoggers >>> ZLayer.succeed(ZLogger.none))
 
+  private def requestsFor(
+    credentials: Credentials,
+    scopes: List[String],
+  ): ZIO[Scope, TokenProviderException, List[GenericRequest[?, ?]]] =
+    for
+      failures <- Ref.make(0)
+      requests <- Ref.make(List.empty[GenericRequest[?, ?]])
+      stub      = googleStubBackend(failures, "")
+      backend   = new Backend[Task]:
+                  override def send[T](request: GenericRequest[T, Effect[Task]]): Task[Response[T]] =
+                    requests.update(_ :+ request) *> stub.send(request)
+                  override def close(): Task[Unit]     = stub.close()
+                  override def monad: MonadError[Task] = stub.monad
+      _   <- TokenProvider.accessTokenProvider(credentials, backend, scopes = scopes)
+      all <- requests.get
+    yield all
+
   def googleStubBackendLayerWithFailureCount(ref: Ref[Int]): ULayer[Backend[Task]] =
     ZLayer.succeed(googleStubBackend(ref, ""))
 
@@ -160,7 +204,7 @@ object TokenProviderSpec extends ZIOSpecDefault {
         _.uri.toString.endsWith("computeMetadata/v1/instance/service-accounts/default/email")
       )
       .thenRespondAdjust("test@gcp-project.iam.gserviceaccount.com")
-      .whenRequestMatches(_.uri.toString.endsWith("computeMetadata/v1/instance/service-accounts/default/token"))
+      .whenRequestMatches(_.uri.path.endsWith(List("instance", "service-accounts", "default", "token")))
       .thenRespondAdjust(s"""{"access_token":"compute","expires_in":$tokenExpirySeconds,"token_type":"Bearer"}""")
       .whenRequestMatches(
         _.uri.toString.endsWith(

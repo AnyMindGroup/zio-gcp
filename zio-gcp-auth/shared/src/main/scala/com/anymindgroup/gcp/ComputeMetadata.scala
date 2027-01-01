@@ -72,9 +72,21 @@ object ComputeMetadata {
     baseReq.get(serviceAccountUri.addPath("email")).mapResponse(ComputeServiceAccount(_))
 
   val serviceAccountEmailAccessTokenReq: Request[Either[Throwable, AccessToken]] =
+    serviceAccountAccessTokenReq(scopes = List.empty)
+
+  /**
+   * An access token limited to `scopes`, or one with the default scopes if
+   * empty.
+   *
+   * GKE's metadata server applies the scopes. A Compute Engine VM ignores them
+   * and returns a token with the scopes of the instance, without an error.
+   */
+  def serviceAccountAccessTokenReq(scopes: List[String]): Request[Either[Throwable, AccessToken]] = {
+    val tokenUri = serviceAccountUri.addPath("token")
     baseReq
-      .get(serviceAccountUri.addPath("token"))
+      .get(if scopes.isEmpty then tokenUri else tokenUri.addParam("scopes", scopes.mkString(",")))
       .mapResponse(AccessToken.fromJsonString(_))
+  }
 
   def serviceAccountIdTokenReq(audience: String): Request[Either[Throwable, IdToken]] =
     baseReq.get(serviceAccountUri.addPath("identity").addParam("audience", audience)).mapResponse(IdToken.fromString(_))

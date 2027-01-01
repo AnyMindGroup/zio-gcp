@@ -31,6 +31,26 @@ With it set, `TokenProvider.defaultAccessTokenProvider` finds compute credential
 exactly as it would on a VM, which means local runs need neither a service account key nor
 `gcloud auth application-default login`.
 
+## Limiting an access token to scopes
+
+By default an access token can be used for everything the service account may do. Pass `scopes` to get
+one that is limited to specific [OAuth scopes](https://developers.google.com/identity/protocols/oauth2/scopes),
+for example a token that is only meant for logging in to a Cloud SQL database:
+
+```scala
+TokenProvider.defaultAccessTokenProvider(
+  backend = backend,
+  scopes = List("https://www.googleapis.com/auth/sqlservice.login"),
+)
+```
+
+| Credentials | `scopes` |
+| --- | --- |
+| Service account via compute metadata, on GKE with Workload Identity | Applied by the metadata server |
+| Service account via compute metadata, on a Compute Engine VM | Ignored without an error: the token has the scopes of the instance |
+| Impersonated service account | Applied, instead of the scopes of the credentials |
+| User credentials | Not supported: the token provider fails |
+
 ## Getting Started
 
 To get started with sbt, add the dependency to your project in `build.sbt`
