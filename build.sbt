@@ -60,7 +60,7 @@ val _zioVersion = "2.1.28"
 
 val sttpClient4Version = "4.2.0"
 
-val jsoniterVersion = "2.45.0"
+val jsoniterVersion = "2.46.0"
 
 val codegenVersion = "0.0.18"
 
