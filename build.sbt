@@ -75,7 +75,7 @@ inThisBuild(
     homepage     := Some(uri("https://anymindgroup.com")),
     scmInfo      := Some(
       ScmInfo(
-        url("https://github.com/AnyMindGroup/zio-gcp"),
+        uri("https://github.com/AnyMindGroup/zio-gcp"),
         "scm:git:git@github.com:AnyMindGroup/zio-gcp.git",
       )
     ),
