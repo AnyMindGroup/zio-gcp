@@ -1,6 +1,8 @@
-import scala.annotation.tailrec
-import scala.collection.mutable.ListBuffer
-import scala.sys.process._
+import java.nio.file.{Files, StandardCopyOption}
+import java.security.MessageDigest
+import java.util.HexFormat
+
+import scala.sys.process.*
 
 import zio.json.ast.Json
 import zio.sbt.githubactions.{ActionRef, Job, Step}
@@ -60,7 +62,7 @@ val sttpClient4Version = "4.2.0"
 
 val jsoniterVersion = "2.45.0"
 
-val codegenVersion = "0.0.16"
+val codegenVersion = "0.0.18"
 
 val scalaNativeCryptoVersion = "0.4.0"
 
@@ -73,7 +75,7 @@ inThisBuild(
     homepage     := Some(uri("https://anymindgroup.com")),
     scmInfo      := Some(
       ScmInfo(
-        url("https://github.com/AnyMindGroup/zio-gcp"),
+        uri("https://github.com/AnyMindGroup/zio-gcp"),
         "scm:git:git@github.com:AnyMindGroup/zio-gcp.git",
       )
     ),
@@ -203,35 +205,44 @@ lazy val gcpClients: CompositeProject = new CompositeProject {
 
 lazy val gcpClientsProjects: Seq[ProjectReference] = gcpClients.componentProjects.map(p => LocalProject(p.id))
 
-lazy val cliBinFile: File = {
-  val binTarget = new File("codegen/target/bin")
-
-  def normalise(s: String) = s.toLowerCase.replaceAll("[^a-z0-9]+", "")
-  val props                = sys.props.toMap
-  val os                   = normalise(props.getOrElse("os.name", "")) match {
-    case p if p.startsWith("linux")                         => "linux"
-    case p if p.startsWith("windows")                       => "windows"
-    case p if p.startsWith("osx") || p.startsWith("macosx") => "macosx"
-    case _                                                  => "unknown"
+lazy val codegenCli = taskKey[File]("Download and verify the Google REST API generator")
+LocalRootProject / codegenCli := Def.uncached {
+  // Pin these digests from the release's SHA256SUMS when updating codegenVersion.
+  val (platform, sha256) = (sys.props("os.name"), sys.props("os.arch")) match {
+    case ("Linux", "amd64" | "x86_64") =>
+      "linux-x86_64" -> "995e4a004a77bdc308fb85eb7e2391bbcdd70e60ae2b70481a50c9f0b9197377"
+    case ("Linux", "aarch64" | "arm64") =>
+      "linux-arm64" -> "8310d17dd8d262a8115d77f2859f933e295b610599e4ebfab81bdb3c792abe1a"
+    case ("Mac OS X", "aarch64" | "arm64") =>
+      "macos-arm64" -> "508a60fff40974a264b706430d2be98d94ef2a9f125682e9b03289b24fdde394"
+    case (os, arch) => sys.error(s"No gcp-codegen $codegenVersion binary for $os ($arch)")
   }
+  val asset = s"gcp-codegen-$platform"
+  val tag   = s"v$codegenVersion"
+  val url   = s"https://github.com/rolang/google-rest-api-codegen/releases/download/$tag/$asset"
+  val dir   = file(sys.props("user.home")) / ".cache" / "gcp-codegen" / tag
+  val cli   = dir / asset
+  val log   = streams.value.log
 
-  val arch = (
-    normalise(props.getOrElse("os.arch", "")),
-    props.getOrElse("sun.arch.data.model", "64"),
-  ) match {
-    case ("amd64" | "x64" | "x8664" | "x86", bits) => s"x86_${bits}"
-    case ("aarch64" | "arm64", bits)               => s"aarch$bits"
-    case _                                         => "unknown"
+  def verified(f: File): Boolean =
+    f.isFile && HexFormat
+      .of()
+      .formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(f.toPath))) == sha256
+
+  if (!verified(cli)) {
+    log.info(s"Downloading $url")
+    IO.createDirectory(dir)
+    val tmp = Files.createTempFile(dir.toPath, asset, ".part")
+    try {
+      sbt.io.Using.urlInputStream(java.net.URI.create(url).toURL) { in =>
+        IO.transfer(in, tmp.toFile)
+      }
+      if (!verified(tmp.toFile)) sys.error(s"SHA-256 mismatch for $url")
+      Files.move(tmp, cli.toPath, StandardCopyOption.ATOMIC_MOVE)
+    } finally Files.deleteIfExists(tmp)
   }
-
-  binTarget / "bin" / s"gcp-codegen-$arch-$os"
-}
-
-lazy val buildCodegenBin = taskKey[File]("")
-LocalRootProject / buildCodegenBin := Def.uncached {
-  val built = (codegen / Compile / nativeLinkReleaseFast).value
-  IO.copyFile(fileConverter.value.toPath(built).toFile, cliBinFile)
-  cliBinFile
+  if (!cli.canExecute && !cli.setExecutable(true)) sys.error(s"Cannot make $cli executable")
+  cli
 }
 
 def codegenTask(
@@ -241,62 +252,30 @@ def codegenTask(
   jsonCodec: String,
   arrayType: String,
 ) = Def.task[Seq[File]] {
-  val logger        = streams.value.log
-  val codegenBin    = (LocalRootProject / buildCodegenBin).value
-  val outDir        = (Compile / sourceManaged).value
-  val targetBasePkg = s"${organization.value}.gcp.$apiName.$apiVersion"
-  val outPkgDir     = outDir / targetBasePkg.split('.').mkString(java.io.File.separator)
+  Def.uncached {
+    val logger        = streams.value.log
+    val cli           = (LocalRootProject / codegenCli).value
+    val rootDir       = (LocalRootProject / baseDirectory).value
+    val spec          = rootDir / "codegen" / "src" / "main" / "resources" / s"${apiName}_$apiVersion.json"
+    val outDir        = (Compile / sourceManaged).value / "gcp-codegen"
+    val targetBasePkg = s"${organization.value}.gcp.$apiName.$apiVersion"
 
-  @tailrec
-  def listFilesRec(dir: List[File], res: List[File]): List[File] =
-    dir match {
-      case x :: xs =>
-        val (dirs, files) = IO.listFiles(x).toList.partition(_.isDirectory())
-        listFilesRec(dirs ::: xs, files ::: res)
-      case Nil => res
-    }
-
-  if (outPkgDir.exists() && outPkgDir.listFiles().nonEmpty) {
-    logger.info(s"Skipping code generation. $apiName client sources found in ${outPkgDir.getPath()}.")
-    listFilesRec(List(outPkgDir), Nil)
-  } else {
-    import sys.process.*
-
-    logger.info(s"Generating Google client sources")
-
-    val cmd = List(
-      s"${codegenBin.getPath()}",
+    IO.delete(outDir)
+    val cmd = Seq(
+      cli.getAbsolutePath,
       s"-out-dir=$outDir",
       s"-out-pkg=$targetBasePkg",
-      s"-specs=codegen/src/main/resources/${apiName}_${apiVersion}.json",
+      s"-specs=$spec",
       s"-http-source=$httpSource",
       s"-json-codec=$jsonCodec",
       s"-array-type=$arrayType",
-      s"-jsoniter-json-type=_root_.com.anymindgroup.jsoniter.Json",
-    ).mkString(" ")
-
-    // The codegen binary (Scala Native) occasionally fails under heavy CPU load, e.g. while sbt compiles
-    // other modules in parallel: mostly with a segfault in the GC (exit code 139), but also with spurious
-    // I/O errors such as AccessDeniedException. Generation is deterministic, so retry a limited number of times.
-    val maxAttempts = 3
-    @tailrec
-    def generate(attempt: Int): Unit = {
-      val errs = ListBuffer.empty[String]
-      cmd ! ProcessLogger(i => logger.debug(i), e => errs += e) match {
-        case 0                          => ()
-        case c if attempt < maxAttempts =>
-          logger.warn(
-            s"Code generation for $apiName $apiVersion failed with exit code $c (attempt $attempt/$maxAttempts), retrying:\n${errs.mkString("\n")}"
-          )
-          IO.delete(outPkgDir)
-          generate(attempt + 1)
-        case _ => throw new InterruptedException(s"Failure on code generation:\n${errs.mkString("\n")}")
-      }
-    }
-    generate(1)
-
-    val files = listFilesRec(List(outPkgDir), Nil)
-    logger.success(s"Generated ${files.length} files in ${outPkgDir.getPath()}")
+      "-jsoniter-json-type=_root_.com.anymindgroup.jsoniter.Json",
+    )
+    if ((cmd ! ProcessLogger(i => logger.debug(i), e => logger.error(e))) != 0)
+      sys.error(s"Failed to generate $apiName $apiVersion from $spec")
+    val files = (outDir ** "*.scala").get()
+    if (files.isEmpty) sys.error(s"No Scala sources generated for $apiName $apiVersion")
+    logger.info(s"Generated ${files.length} files for $apiName $apiVersion")
     files
   }
 }
@@ -345,15 +324,6 @@ lazy val root =
     .aggregate(gcpClientsProjects *)
     .settings(commonSettings)
     .settings(noPublishSettings)
-
-lazy val codegen = (project in file("codegen"))
-  .settings(
-    scalaVersion := scala3Next,
-    libraryDependencies ++= Seq(
-      "dev.rolang" %% "gcp-codegen-cli" % codegenVersion
-    ),
-  )
-  .enablePlugins(ScalaNativePlugin)
 
 lazy val zioGcpAuth = crossProject(JVMPlatform, NativePlatform)
   .in(file("zio-gcp-auth"))
