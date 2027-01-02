@@ -1,46 +1,42 @@
 # Admin
 
-Example to setup topics and subscriptions with dead letter settings via the admin client:  
+Use `zio-pubsub-http` to manage topics and subscriptions, including when you publish and consume messages with `zio-pubsub-grpc`.
+
+This example creates a topic and subscription on the local emulator. For Google Cloud, use `PubsubConnectionConfig.Cloud` and replace the project ID.
 
 ```scala
-import com.anymindgroup.pubsub.google.{PubsubAdmin, PubsubConnectionConfig}
-import com.anymindgroup.pubsub.*
 import zio.*
 
+import com.anymindgroup.gcp.pubsub.v1.{resources, schemas}
+import com.anymindgroup.pubsub.{PubsubConnectionConfig, SubscriptionName, TopicName}
+import com.anymindgroup.pubsub.http.{AuthConfig, makeAuthedBackend}
+
 object ExamplesAdminSetup extends ZIOAppDefault:
-  def run: Task[Unit] = PubsubAdmin.setup(
-    connection = PubsubConnectionConfig.Emulator(
-      PubsubConnectionConfig.GcpProject("any"),
-      "localhost:8085",
-    ),
-    topics = List(exampleTopic, exampleDeadLettersTopic),
-    subscriptions = List(exampleSub, exampleDeadLettersSub),
-  )
+  val topic = TopicName("any", "example-topic")
+  val sub = SubscriptionName("any", "example-subscription")
 
-  val exampleTopic: Topic[Any, Int] = Topic(
-    name = "basic_example",
-    schemaSetting = SchemaSettings(
-      encoding = Encoding.Binary,
-      schema = None,
-    ),
-    serde = Serde.int,
-  )
-
-  val exampleDeadLettersTopic: Topic[Any, Int] =
-    exampleTopic.copy(name = s"${exampleTopic.name}__dead_letters")
-
-  val exampleSub: Subscription = Subscription(
-    topicName = exampleTopic.name,
-    name = "basic_example",
-    filter = None,
-    enableOrdering = false,
-    expiration = None,
-    deadLettersSettings = Some(DeadLettersSettings(exampleDeadLettersTopic.name, 5)),
-  )
-
-  val exampleDeadLettersSub: Subscription = exampleSub.copy(
-    topicName = exampleDeadLettersTopic.name,
-    name = s"${exampleSub.name}__dead_letters",
-    deadLettersSettings = None,
-  )
+  def run =
+    for
+      backend <- makeAuthedBackend(
+                   PubsubConnectionConfig.Emulator("localhost", 8085),
+                   // Match the gRPC client's credential lookup order on Google Cloud.
+                   AuthConfig.default.copy(lookupComputeMetadataFirst = false),
+                 )
+      _ <- resources.projects.Topics
+             .create(
+               projectsId = topic.projectId,
+               topicsId = topic.topic,
+               request = schemas.Topic(name = topic.fullName),
+             )
+             .send(backend)
+             .flatMap(r => ZIO.fromEither(r.body))
+      _ <- resources.projects.Subscriptions
+             .create(
+               projectsId = sub.projectId,
+               subscriptionsId = sub.subscription,
+               request = schemas.Subscription(name = sub.fullName, topic = topic.fullName),
+             )
+             .send(backend)
+             .flatMap(r => ZIO.fromEither(r.body))
+    yield ()
 ```

@@ -14,6 +14,8 @@ libraryDependencies ++= Seq(
   // to use the http implementation (includes zio-gcp-pubsub-v1)
   "com.anymindgroup" %% "zio-pubsub-http"  % "@VERSION@",
   
+  // or to use the implementation with grpc-java
+  // "com.anymindgroup" %% "zio-pubsub-grpc"  % "@VERSION@",
   // or to use the implementation with Google's Java library
   // "com.anymindgroup" %% "zio-pubsub-google"  % "@VERSION@",
 
