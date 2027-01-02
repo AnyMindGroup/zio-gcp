@@ -12,4 +12,4 @@ To compile the project, run the following command:
 sbt compile
 ```
 
-The code generator binary is built automatically as a dependency of the modules that need it.
+The build downloads the pinned code generator from GitHub Releases using `curl`, verifies its SHA-256, and caches it under `~/.cache/gcp-codegen/`.
