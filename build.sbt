@@ -501,7 +501,7 @@ lazy val zioPubsubGoogle     = (project in file("zio-pubsub-google"))
     )
   )
 
-val grpcVersion        = "1.85.1"
+val grpcVersion        = "1.86.0"
 lazy val zioPubsubGrpc = (project in file("zio-pubsub-grpc"))
   .settings(
     moduleName          := "zio-pubsub-grpc",
