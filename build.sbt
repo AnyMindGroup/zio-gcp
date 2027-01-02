@@ -337,6 +337,7 @@ lazy val root =
       zioPubsubSerdeZioSchema.jvm,
       zioPubsubSerdeZioSchema.native,
       zioPubsubGoogle,
+      zioPubsubGrpc,
       zioPubsubTestkit.jvm,
       zioPubsubTestkit.native,
       tests.jvm,
@@ -448,7 +449,7 @@ lazy val examples = crossProject(JVMPlatform, NativePlatform)
     ),
   )
   .jvmConfigure(
-    _.dependsOn(zioPubsubGoogle)
+    _.dependsOn(zioPubsubGoogle, zioPubsubGrpc)
   )
 
 lazy val tests = crossProject(JVMPlatform, NativePlatform)
@@ -473,8 +474,10 @@ lazy val tests = crossProject(JVMPlatform, NativePlatform)
       c.withLinkingOptions(c.linkingOptions :+ "-lcurl")
     },
   )
+  // Netty shared event loops can outlive sbt's test classloader.
+  .jvmSettings(Test / fork := true)
   .jvmConfigure(
-    _.dependsOn(zioPubsubGoogle)
+    _.dependsOn(zioPubsubGoogle, zioPubsubGrpc)
   )
 
 lazy val zioPubsub = crossProject(JVMPlatform, NativePlatform)
@@ -528,6 +531,42 @@ lazy val zioPubsubGoogle     = (project in file("zio-pubsub-google"))
     )
   )
 
+val grpcVersion        = "1.85.1"
+lazy val zioPubsubGrpc = (project in file("zio-pubsub-grpc"))
+  .settings(
+    moduleName          := "zio-pubsub-grpc",
+    Test / scalaVersion := scala3Next,
+  )
+  .dependsOn(zioPubsub.jvm, zioGcpAuth.jvm)
+  .aggregate(zioPubsub.jvm)
+  .settings(commonSettings)
+  .settings(
+    Compile / PB.targets := Seq(
+      scalapb.gen(grpc = false, scala3Sources = true) -> (Compile / sourceManaged).value / "scalapb"
+    ),
+    // Generate only the Pub/Sub definitions and their Google API imports.
+    Compile / PB.generate / includeFilter := new SimpleFileFilter(f =>
+      f.getParentFile.toPath.endsWith("google/pubsub/v1") ||
+      (f.getParentFile.toPath.endsWith("google/api") &&
+      Set(
+        "annotations.proto",
+        "client.proto",
+        "field_behavior.proto",
+        "resource.proto",
+        "http.proto",
+        "launch_stage.proto",
+      )
+        .contains(f.getName))
+    ),
+    libraryDependencies ++= Seq(
+      ("com.google.api.grpc"  % "proto-google-cloud-pubsub-v1" % "1.164.0"                               % "protobuf-src").intransitive(),
+      ("com.google.api.grpc"  % "proto-google-common-protos"   % "2.85.0"                                % "protobuf-src").intransitive(),
+      "com.thesamet.scalapb" %% "scalapb-runtime"              % scalapb.compiler.Version.scalapbVersion % "protobuf",
+      "io.grpc"               % "grpc-api"                     % grpcVersion,
+      "io.grpc"               % "grpc-netty-shaded"            % grpcVersion,
+    ),
+  )
+
 lazy val zioPubsubTestkit =
   crossProject(JVMPlatform, NativePlatform)
     .in(file("zio-pubsub-testkit"))
@@ -554,6 +593,14 @@ lazy val zioPubsubBenchCore = crossProject(JVMPlatform, NativePlatform)
 
 lazy val zioPubsubBenchGoogle = (project in file("zio-pubsub-bench/test-google"))
   .dependsOn(zioPubsubBenchCore.jvm, zioPubsubBenchRuntime.jvm, zioPubsubGoogle)
+  .settings(commonSettings)
+  .settings(noPublishSettings)
+  .settings(
+    scalaVersion := scala3Next
+  )
+
+lazy val zioPubsubBenchGrpc = (project in file("zio-pubsub-bench/test-grpc"))
+  .dependsOn(zioPubsubBenchCore.jvm, zioPubsubBenchRuntime.jvm, zioPubsubGrpc, zioPubsubHttp.jvm)
   .settings(commonSettings)
   .settings(noPublishSettings)
   .settings(

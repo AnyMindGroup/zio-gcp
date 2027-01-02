@@ -2,6 +2,8 @@
 
 Running with emulator command examples:
 ```bash
+# grpc impl
+PUBSUB_EMULATOR=localhost:8085 sbt 'zioPubsubBenchGrpc/run -- -label=test -messages-amount=1000 -batch-size=100'
 # google impl
 PUBSUB_EMULATOR=localhost:8085 sbt 'zioPubsubBenchGoogle/run -- -label=test -messages-amount=1000 -batch-size=100'
 

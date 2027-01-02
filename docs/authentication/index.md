@@ -12,6 +12,15 @@ Currently supported credentials and tokens:
 | [Impersonated service account](https://cloud.google.com/iam/docs/impersonating-service-accounts) | ✅ | ❌ |
 | Service account (via private key) | ❌ | ❌ |
 
+`zio-gcp-auth` intentionally excludes service account JSON keys to avoid handling long-lived private keys.
+If `GOOGLE_APPLICATION_CREDENTIALS` points to a `service_account` key file, token acquisition fails.
+Unset it before using one of these alternatives:
+
+- On Google Cloud, attach a service account to the workload and use the metadata server.
+- For local development, run `gcloud auth application-default login` for user credentials, or
+  `gcloud auth application-default login --impersonate-service-account=SERVICE_ACCOUNT_EMAIL`
+  to [impersonate a service account](https://cloud.google.com/docs/authentication/use-service-account-impersonation).
+
 ## Overriding the metadata server address
 
 By default the compute metadata server is looked up at `metadata.google.internal`, which resolves
