@@ -62,7 +62,7 @@ val sttpClient4Version = "4.2.0"
 
 val jsoniterVersion = "2.45.0"
 
-val codegenVersion = "0.0.17"
+val codegenVersion = "0.0.18"
 
 val scalaNativeCryptoVersion = "0.4.0"
 
@@ -210,11 +210,11 @@ LocalRootProject / codegenCli := Def.uncached {
   // Pin these digests from the release's SHA256SUMS when updating codegenVersion.
   val (platform, sha256) = (sys.props("os.name"), sys.props("os.arch")) match {
     case ("Linux", "amd64" | "x86_64") =>
-      "linux-x86_64" -> "298c641429e3a5e9ea202498626849b5034f679644e53d0a8a685bd4602b745a"
+      "linux-x86_64" -> "995e4a004a77bdc308fb85eb7e2391bbcdd70e60ae2b70481a50c9f0b9197377"
     case ("Linux", "aarch64" | "arm64") =>
-      "linux-arm64" -> "ba3d90d0ac2e9de72dd75697c8daf633079b29f1c232356676592e51412eb506"
+      "linux-arm64" -> "8310d17dd8d262a8115d77f2859f933e295b610599e4ebfab81bdb3c792abe1a"
     case ("Mac OS X", "aarch64" | "arm64") =>
-      "macos-arm64" -> "bb0668d5ace480f876429253c2d929d9b8087c66680b64d3d66dd6e55c62c864"
+      "macos-arm64" -> "508a60fff40974a264b706430d2be98d94ef2a9f125682e9b03289b24fdde394"
     case (os, arch) => sys.error(s"No gcp-codegen $codegenVersion binary for $os ($arch)")
   }
   val asset = s"gcp-codegen-$platform"
