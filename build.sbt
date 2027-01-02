@@ -234,8 +234,9 @@ LocalRootProject / codegenCli := Def.uncached {
     IO.createDirectory(dir)
     val tmp = Files.createTempFile(dir.toPath, asset, ".part")
     try {
-      if (Seq("curl", "-fsSL", "--retry", "3", url, "-o", tmp.toString).! != 0)
-        sys.error(s"Failed to download $url")
+      sbt.io.Using.urlInputStream(java.net.URI.create(url).toURL) { in =>
+        IO.transfer(in, tmp.toFile)
+      }
       if (!verified(tmp.toFile)) sys.error(s"SHA-256 mismatch for $url")
       Files.move(tmp, cli.toPath, StandardCopyOption.ATOMIC_MOVE)
     } finally Files.deleteIfExists(tmp)
