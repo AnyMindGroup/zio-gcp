@@ -315,7 +315,6 @@ lazy val root =
       zioPubsubHttp.native,
       zioPubsubSerdeZioSchema.jvm,
       zioPubsubSerdeZioSchema.native,
-      zioPubsubGoogle,
       zioPubsubGrpc,
       zioPubsubTestkit.jvm,
       zioPubsubTestkit.native,
@@ -419,7 +418,7 @@ lazy val examples = crossProject(JVMPlatform, NativePlatform)
     ),
   )
   .jvmConfigure(
-    _.dependsOn(zioPubsubGoogle, zioPubsubGrpc)
+    _.dependsOn(zioPubsubGrpc)
   )
 
 lazy val tests = crossProject(JVMPlatform, NativePlatform)
@@ -447,7 +446,7 @@ lazy val tests = crossProject(JVMPlatform, NativePlatform)
   // Netty shared event loops can outlive sbt's test classloader.
   .jvmSettings(Test / fork := true)
   .jvmConfigure(
-    _.dependsOn(zioPubsubGoogle, zioPubsubGrpc)
+    _.dependsOn(zioPubsubGrpc)
   )
 
 lazy val zioPubsub = crossProject(JVMPlatform, NativePlatform)
@@ -483,21 +482,6 @@ lazy val zioPubsubSerdeZioSchema = crossProject(JVMPlatform, NativePlatform)
   .settings(
     libraryDependencies ++= Seq(
       "dev.zio" %% "zio-schema" % zioSchemaVersion
-    )
-  )
-
-val googleCloudPubsubVersion = "1.164.0"
-lazy val zioPubsubGoogle     = (project in file("zio-pubsub-google"))
-  .settings(
-    moduleName          := "zio-pubsub-google",
-    Test / scalaVersion := scala3Next,
-  )
-  .dependsOn(zioPubsub.jvm)
-  .aggregate(zioPubsub.jvm)
-  .settings(commonSettings)
-  .settings(
-    libraryDependencies ++= Seq(
-      "com.google.cloud" % "google-cloud-pubsub" % googleCloudPubsubVersion
     )
   )
 
@@ -559,14 +543,6 @@ lazy val zioPubsubBenchCore = crossProject(JVMPlatform, NativePlatform)
     libraryDependencies ++= Seq(
       "dev.zio" %% "zio-logging" % "2.5.3"
     ),
-  )
-
-lazy val zioPubsubBenchGoogle = (project in file("zio-pubsub-bench/test-google"))
-  .dependsOn(zioPubsubBenchCore.jvm, zioPubsubBenchRuntime.jvm, zioPubsubGoogle)
-  .settings(commonSettings)
-  .settings(noPublishSettings)
-  .settings(
-    scalaVersion := scala3Next
   )
 
 lazy val zioPubsubBenchGrpc = (project in file("zio-pubsub-bench/test-grpc"))
