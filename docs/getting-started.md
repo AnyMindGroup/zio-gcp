@@ -16,8 +16,6 @@ libraryDependencies ++= Seq(
   
   // or to use the implementation with grpc-java
   // "com.anymindgroup" %% "zio-pubsub-grpc"  % "@VERSION@",
-  // or to use the implementation with Google's Java library
-  // "com.anymindgroup" %% "zio-pubsub-google"  % "@VERSION@",
 
   // generated clients
   "com.anymindgroup" %% "zio-gcp-aiplatform-v1" % "@VERSION@",
